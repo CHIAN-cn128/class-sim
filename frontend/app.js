@@ -603,7 +603,8 @@
     }
     $("st-title").textContent = `${scope} 各站指標`;
 
-    // ---- 各組表格（選了組別時該列會反白）
+    // ---- 各組比較表：只在「全部組別」時顯示；選了某一組就收起來，只看那一組
+    $("lines-block").classList.toggle("hidden", selGroup !== ALL);
     $("lines-title").firstChild.textContent = `${batch} 各組產線表現 `;
     const tb = $("lines").querySelector("tbody");
     tb.replaceChildren();
