@@ -22,8 +22,8 @@ CLASSES = [
     {
         "id": "B",
         "name": "乙班",
-        "url": "",   # ← 填乙班的網址，例如 "https://xxxxxxxx.supabase.co"
-        "key": "",   # ← 填乙班的 publishable key，例如 "sb_publishable_..."
+        "url": "https://dnbngzuwaltmkalfyydk.supabase.co",   # ← 填乙班的網址，例如 "https://xxxxxxxx.supabase.co"
+        "key": "sb_publishable_DeHuWKMzk_smJiNPn4XJfw_-q0MiP-s",   # ← 填乙班的 publishable key，例如 "sb_publishable_..."
     },
     {
         "id": "practice",
