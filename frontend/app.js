@@ -528,6 +528,122 @@
     }
   }
 
+  // ------------------------------------------------------------ 甘特圖：各站工作時間（一次看一組）
+  let ganttZoom = 1;
+  let ganttLine = null;
+  const ROW_H = 30, BAR_H = 20, LEFT = 58, RIGHT = 18, TOP = 10, AXIS_H = 34;
+  const TICK_STEPS = [10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+
+  function clockAt(t0iso, sec) {
+    return new Date(new Date(t0iso).getTime() + sec * 1000)
+      .toLocaleTimeString("zh-TW", { hour12: false, timeZone: "Asia/Taipei" });
+  }
+
+  function renderGantt(line) {
+    ganttLine = line;
+    const box = $("gantt");
+    box.replaceChildren();
+    $("gantt-legend").replaceChildren();
+    hideTip();
+    const g = line && line.gantt;
+    const zoom = document.querySelector(".zoom");
+    if (!g || !g.items || !g.items.length) {
+      zoom.classList.add("hidden");
+      box.append(el("div", "notice", line
+        ? `${line.group_id} 還沒有可以畫甘特圖的作業紀錄。`
+        : "在上方「組別」選一個組別，就會顯示那一組各站的甘特圖。"));
+      return;
+    }
+    zoom.classList.remove("hidden");
+
+    // 圖例
+    const leg = $("gantt-legend");
+    const item = (color, text) => { const s = el("span"); const i = el("i"); i.style.background = color; s.append(i, document.createTextNode(text)); return s; };
+    leg.append(item("var(--c1)", "正常作業"));
+    if (g.items.some((it) => it[5] !== 0)) leg.append(item("var(--c2)", "重工／不良"));
+    leg.append(el("span", "", `共 ${g.products.length} 個半成品、${g.items.length} 筆作業`));
+
+    // 尺寸：寬度跟著畫面，縮放倍數放大時間軸
+    const T = Math.max(1, ...g.items.map((it) => it[3]));
+    const avail = Math.max(320, (box.clientWidth || 1000) - LEFT - RIGHT - 2);
+    const plotW = avail * ganttZoom;
+    const W = LEFT + plotW + RIGHT;
+    const H = TOP + g.stations.length * ROW_H + AXIS_H;
+    const x = (t) => LEFT + (t / T) * plotW;
+    const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
+      "aria-label": `${line.group_id} 甘特圖：${g.stations.length} 個工站、${g.products.length} 個半成品` });
+
+    // 時間刻度（格線 + 經過時間）
+    const step = TICK_STEPS.find((s) => (s / T) * plotW >= 70) || TICK_STEPS[TICK_STEPS.length - 1];
+    const grid = svgEl("g", { class: "grid" }), axis = svgEl("g", { class: "axis" });
+    for (let t = 0; t <= T + 0.001; t += step) {
+      grid.append(svgEl("line", { x1: x(t), x2: x(t), y1: TOP, y2: TOP + g.stations.length * ROW_H }));
+      const tx = svgEl("text", { x: x(t), y: TOP + g.stations.length * ROW_H + 14, "text-anchor": "middle" });
+      tx.textContent = mmss(t);
+      axis.append(tx);
+    }
+    const cap = svgEl("text", { x: LEFT, y: H - 4 });
+    cap.textContent = `經過時間（分:秒），從這組第一筆開工 ${clockAt(g.t0, 0)} 起算`;
+    axis.append(cap);
+    svg.append(grid, axis);
+
+    // 工站列
+    g.stations.forEach((s, i) => {
+      const y = TOP + i * ROW_H;
+      svg.append(svgEl("line", { class: "rowline", x1: LEFT, x2: W - RIGHT, y1: y + ROW_H, y2: y + ROW_H }));
+      const lb = svgEl("text", { class: "st", x: 10, y: y + ROW_H / 2 + 4 });
+      lb.textContent = s;
+      svg.append(lb);
+    });
+
+    // 作業長條：從開工畫到完工，上面標第幾個半成品
+    const bars = svgEl("g");
+    g.items.forEach(([si, pi, s, f, d, q]) => {
+      const p = g.products[pi];
+      const bx = x(s), bw = Math.max(1.5, x(f) - x(s));
+      const by = TOP + si * ROW_H + (ROW_H - BAR_H) / 2;
+      const r = svgEl("rect", { class: "bar" + (q ? " q" : ""), x: bx, y: by, width: bw, height: BAR_H,
+        rx: Math.min(3, bw / 2), "data-p": pi });
+      const label = p.no !== null && p.no !== undefined ? String(p.no) : p.label;
+      const status = q === 1 ? "\n⚠ 不良" : q === 2 ? "\n⚠ 重工" : "";
+      const text = `第 ${label} 個半成品（${p.id}）・${g.stations[si]}\n` +
+        `開工 ${clockAt(g.t0, s)} → 完工 ${clockAt(g.t0, f)}\n作業 ${f1(d)} 秒${status}`;
+      const enter = (ev) => {
+        svg.classList.add("focus");
+        svg.querySelectorAll(`[data-p="${pi}"]`).forEach((n) => n.classList.add("hi"));
+        showTip(ev, text);
+      };
+      const leave = () => {
+        svg.classList.remove("focus");
+        svg.querySelectorAll(".hi").forEach((n) => n.classList.remove("hi"));
+        hideTip();
+      };
+      r.addEventListener("mouseenter", enter);
+      r.addEventListener("mousemove", (ev) => showTip(ev, text));
+      r.addEventListener("mouseleave", leave);
+      r.addEventListener("click", (ev) => { if (svg.classList.contains("focus")) leave(); else enter(ev); });
+      bars.append(r);
+      if (bw >= label.length * 7 + 6) {        // 格子夠寬才寫數字，太窄的看提示
+        const t = svgEl("text", { class: "bl", x: bx + bw / 2, y: by + BAR_H / 2 + 4, "text-anchor": "middle", "data-p": pi });
+        t.textContent = label;
+        bars.append(t);
+      }
+    });
+    svg.append(bars);
+    box.append(svg);
+  }
+
+  document.querySelectorAll(".zoom button").forEach((btn) => btn.addEventListener("click", () => {
+    ganttZoom = Number(btn.dataset.z);
+    document.querySelectorAll(".zoom button").forEach((b) => b.classList.toggle("on", b === btn));
+    renderGantt(ganttLine);
+  }));
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (ganttLine) renderGantt(ganttLine); }, 200);
+  });
+
   let lastRenderKey = null;
   function renderResult() {
     if (!batch) batch = defaultBatch();
@@ -574,6 +690,7 @@
       ["k-time", "k-cap", "k-wip"].forEach((id) => $(id).replaceChildren(el("div", "notice", msg)));
       $("pies").replaceChildren(); $("pie-note").textContent = "";
       renderStations([], null);
+      renderGantt(null);
     } else {
       const slowest = (m.stations || []).reduce((a, s) => (!a || (s.mean || 0) > (a.mean || 0) ? s : a), null);
       tiles("k-time", [
@@ -600,8 +717,10 @@
       ]);
       renderPies(m, o && o.has_quality_data);
       renderStations(m.stations || [], line ? line.bottleneck : m.most_common_bottleneck);
+      renderGantt(line);
     }
     $("st-title").textContent = `${scope} 各站指標`;
+    $("gantt-title").textContent = line ? `${batch} ${line.group_id} 甘特圖：各站工作時間` : "甘特圖：各站工作時間";
 
     // ---- 各組比較表：只在「全部組別」時顯示；選了某一組就收起來，只看那一組
     $("lines-block").classList.toggle("hidden", selGroup !== ALL);

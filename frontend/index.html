@@ -125,6 +125,19 @@
         </table>
       </div>
 
+      <!-- 甘特圖：選了某一組才顯示該組各站的工作時間 -->
+      <h3 class="sec" id="gantt-title">甘特圖：各站工作時間</h3>
+      <div class="gantt-head">
+        <p class="muted small" id="gantt-hint">每一格＝一件半成品在這一站的作業（開工→完工），格子上的數字＝第幾個半成品。滑鼠移到格子上（手機點一下），同一件的所有工序會一起亮起來。</p>
+        <div class="zoom" role="group" aria-label="甘特圖縮放">
+          <button type="button" data-z="1" class="on">適合畫面</button>
+          <button type="button" data-z="2">2 倍</button>
+          <button type="button" data-z="4">4 倍</button>
+        </div>
+      </div>
+      <div id="gantt-legend" class="gantt-legend"></div>
+      <div id="gantt" class="gantt-wrap"></div>
+
       <!-- 各組比較表：只在「全部組別」時顯示；選了某一組就收起來 -->
       <div id="lines-block">
       <h3 class="sec" id="lines-title">各組產線表現 <span class="muted small">（點一列或用上方「組別」選單看該組細節）</span></h3>

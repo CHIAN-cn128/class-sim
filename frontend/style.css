@@ -198,3 +198,28 @@ h3.sec { margin: 18px 0 8px; font-size: 14px; color: var(--ink); font-weight: 60
   .class-pick { flex: 1 1 100%; }
   .class-pick select { flex: 1; }
 }
+
+/* ---------- 甘特圖 ---------- */
+.gantt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.gantt-head p { margin: 0 0 6px; max-width: 760px; }
+.zoom { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+.zoom button { font: inherit; font-size: 12px; padding: 4px 10px; border: 0; background: #fff; color: var(--ink); cursor: pointer; }
+.zoom button + button { border-left: 1px solid var(--line); }
+.zoom button.on { background: var(--ink); color: #fff; }
+.zoom.hidden { display: none; }
+.gantt-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+.gantt-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.gantt-legend i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
+.gantt-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.gantt-wrap svg { display: block; }
+.gantt-wrap .notice { margin: 12px; }
+.gantt-wrap text.st { font-size: 12px; font-weight: 600; fill: var(--ink); }
+.gantt-wrap .axis text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.gantt-wrap .grid line { stroke: #eceff3; }
+.gantt-wrap .rowline { stroke: #f1f3f6; }
+.gantt-wrap rect.bar { fill: var(--c1); stroke: #fff; stroke-width: 1; cursor: default; transition: opacity .12s; }
+.gantt-wrap rect.bar.q { fill: var(--c2); }
+.gantt-wrap text.bl { font-size: 11px; font-weight: 700; fill: #fff; pointer-events: none; font-variant-numeric: tabular-nums; }
+.gantt-wrap svg.focus rect.bar:not(.hi), .gantt-wrap svg.focus text.bl:not(.hi) { opacity: .15; }
+.gantt-wrap svg.focus rect.bar.hi { stroke: var(--ink); stroke-width: 1.5; }
+.tip { white-space: pre; line-height: 1.5; }
