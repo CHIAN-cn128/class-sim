@@ -223,3 +223,44 @@ h3.sec { margin: 18px 0 8px; font-size: 14px; color: var(--ink); font-weight: 60
 .gantt-wrap svg.focus rect.bar:not(.hi), .gantt-wrap svg.focus text.bl:not(.hi) { opacity: .15; }
 .gantt-wrap svg.focus rect.bar.hi { stroke: var(--ink); stroke-width: 1.5; }
 .tip { white-space: pre; line-height: 1.5; }
+
+/* ---------- 經驗分布模擬 ---------- */
+.tag-4 { background: #e6f6f1; color: #0f766e; }
+.emp-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 14px; margin: 6px 0 10px; align-items: end; }
+.emp-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+.emp-form select, .emp-form input { width: 100%; }
+.emp-go .btn { width: 100%; }
+.emp-how { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+.emp-how summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.emp-how ol { margin: 6px 0 0; padding-left: 20px; }
+.emp-how li { margin: 3px 0; }
+.emp-how b { color: var(--ink); }
+#emp-msg { margin: 4px 0; }
+.emp-summary { background: var(--accent-soft); border-radius: 8px; padding: 10px 14px; margin: 12px 0 4px; color: var(--ink); }
+#emp-k .stat .sub .act { color: var(--ink); }
+#emp-st-table td, #emp-st-table th, #emp-dist td, #emp-dist th { white-space: nowrap; }
+.emp-dl { margin-top: 12px; }
+
+/* 完工時間直方圖 */
+.hist { border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
+.hist svg { display: block; }
+.hist .hgrid { stroke: #eceff3; }
+.hist .hbase { stroke: #c9ced6; }
+.hist .hax { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.hist .hbar { fill: var(--c1); }
+.hist .band { fill: var(--c1); opacity: .08; }
+.hist .hmed { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.hist .hit { fill: transparent; }
+.hist .hit:hover { fill: rgba(29, 35, 48, .05); }
+
+/* 甘特圖：實際 vs 模擬生成、「現在」線 */
+.gantt-wrap rect.bar.gen { fill: #b9d5f6; stroke: var(--c1); stroke-width: 1; stroke-dasharray: 3 2; }
+.gantt-wrap rect.bar.gen.q { fill: #fbc9ac; stroke: var(--c2); }
+.gantt-wrap text.bl.gen { fill: var(--ink); }
+.gantt-wrap .nowline { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.gantt-wrap .nowtxt { font-size: 11px; font-weight: 700; fill: var(--ink); }
+.gantt-legend i.lg-real { background: var(--c1); }
+.gantt-legend i.lg-gen { background: #b9d5f6; border: 1px dashed var(--c1); }
+.gantt-legend i.lg-q { background: var(--c2); }
+.gantt-legend i.lg-now { width: 0; height: 12px; border-left: 2px dashed var(--ink); border-radius: 0; }
+.tag { white-space: nowrap; flex: none; }

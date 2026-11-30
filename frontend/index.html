@@ -24,6 +24,7 @@
           <p class="code-note">程式碼放在公開的 GitHub，任何人都能看；只有擁有者能修改。</p>
           <a href="https://github.com/CHIAN-cn128/class-sim" target="_blank" rel="noopener">整個專案（GitHub）</a>
           <a href="https://github.com/CHIAN-cn128/class-sim/blob/main/backend/simulation.py" target="_blank" rel="noopener">模擬計算・指標公式 <code>simulation.py</code></a>
+          <a href="https://github.com/CHIAN-cn128/class-sim/blob/main/backend/empirical.py" target="_blank" rel="noopener">經驗分布模擬 <code>empirical.py</code></a>
           <a href="https://github.com/CHIAN-cn128/class-sim/blob/main/backend/runner.py" target="_blank" rel="noopener">開始／暫停／停止 <code>runner.py</code></a>
           <a href="https://github.com/CHIAN-cn128/class-sim/blob/main/backend/main.py" target="_blank" rel="noopener">網頁呼叫的 API <code>main.py</code></a>
           <a href="https://github.com/CHIAN-cn128/class-sim/blob/main/backend/database.py" target="_blank" rel="noopener">讀寫資料庫 <code>database.py</code></a>
@@ -129,7 +130,7 @@
       <h3 class="sec" id="gantt-title">甘特圖：各站工作時間</h3>
       <div class="gantt-head">
         <p class="muted small" id="gantt-hint">每一格＝一件半成品在這一站的作業（開工→完工），格子上的數字＝第幾個半成品。滑鼠移到格子上（手機點一下），同一件的所有工序會一起亮起來。</p>
-        <div class="zoom" role="group" aria-label="甘特圖縮放">
+        <div class="zoom" id="gantt-zoom" role="group" aria-label="甘特圖縮放">
           <button type="button" data-z="1" class="on">適合畫面</button>
           <button type="button" data-z="2">2 倍</button>
           <button type="button" data-z="4">4 倍</button>
@@ -160,6 +161,96 @@
       </div>
     </section>
     <div id="tip" class="tip hidden" role="tooltip"></div>
+
+    <!-- 經驗分布模擬：用已完成的作業秒數抽樣，產生後續資料再跑模擬（只在網頁上顯示，不寫進資料庫） -->
+    <section class="card wide" id="emp-card">
+      <h2><span class="tag tag-4">模擬</span>經驗分布模擬（Empirical Distribution）</h2>
+      <p class="hint">把這組<strong>已經完成</strong>的各站作業秒數當成「經驗分布」，隨機抽樣產生後續的生產資料，重複模擬很多次，看結果的平均和可能範圍。
+        結果只顯示在網頁上，<strong>不會寫進任何資料庫</strong>。</p>
+      <div class="emp-form">
+        <label>測試批次<select id="emp-batch"></select></label>
+        <label>組別<select id="emp-group"></select></label>
+        <label>模式
+          <select id="emp-mode">
+            <option value="continue">延續：接在目前進度後面繼續生產</option>
+            <option value="fresh">全新：從頭重新生產一輪</option>
+          </select>
+        </label>
+        <label><span id="emp-n-label">再生產件數</span><input id="emp-n" type="number" min="0" max="100" step="1" value="10" inputmode="numeric"></label>
+        <label>模擬次數<input id="emp-reps" type="number" min="1" max="300" step="1" value="50" inputmode="numeric"></label>
+        <label>作業秒數來源
+          <select id="emp-source">
+            <option value="group">本組自己的紀錄</option>
+            <option value="test">這次 Test 全部組別的紀錄</option>
+          </select>
+        </label>
+        <label>亂數種子（選填）<input id="emp-seed" type="number" min="0" step="1" placeholder="空白＝隨機" inputmode="numeric"></label>
+        <div class="emp-go"><button type="button" id="btn-emp" class="btn">開始經驗分布模擬</button></div>
+      </div>
+      <details class="emp-how">
+        <summary>怎麼模擬的？</summary>
+        <ol>
+          <li><b>經驗分布</b>：每一站把實際紀錄過的作業秒數（連同良品／不良／重工狀態）收集起來，模擬時從裡面隨機抽一筆（抽完放回去）。所以模擬出來的秒數一定是真的發生過的數字，不假設常態分布。</li>
+          <li><b>工序</b>：從資料推出每一站要等哪些站做完（例如 ST05 要等 ST01、ST02、ST04），模擬時照這個順序。</li>
+          <li><b>排程</b>：每一站一次只做一件，依半成品編號先到先做。「延續」模式下，資料庫裡已經做完的作業完全不動，新的作業從「現在」（最後一筆完工）之後才開始。</li>
+          <li><b>樣本太少</b>：某一站本組的紀錄少於 3 筆時，改用這次 Test 全部組別的紀錄。</li>
+          <li><b>重複</b>：同樣的設定重複模擬 N 次，取平均值和 90% 範圍（P5～P95）。填同一個亂數種子可以得到完全一樣的結果。</li>
+        </ol>
+      </details>
+      <div id="emp-msg" class="muted"></div>
+
+      <div id="emp-out" class="hidden">
+        <p id="emp-summary" class="emp-summary"></p>
+        <h3 class="sec">模擬結果 <span class="muted small">（大字＝N 次模擬的平均；下面是 90% 範圍 P5～P95 和實際資料的對照）</span></h3>
+        <div class="stats" id="emp-k"></div>
+
+        <h3 class="sec" id="emp-hist-title">完工時間分布</h3>
+        <div id="emp-hist" class="hist"></div>
+        <p class="muted small" id="emp-hist-note"></p>
+
+        <h3 class="sec">效率與品質 <span class="muted small">（N 次模擬的平均，滑鼠移到扇形上看數值）</span></h3>
+        <div class="pies" id="emp-pies"></div>
+        <p class="muted small" id="emp-pie-note"></p>
+
+        <h3 class="sec">各站指標（N 次模擬的平均）</h3>
+        <div class="tbl-wrap">
+          <table class="tbl" id="emp-st-table">
+            <thead><tr>
+              <th>工站</th><th class="n">平均作業秒數</th><th>利用率</th><th class="n">閒置率</th>
+              <th class="n">平均等待</th><th class="n">平均佇列</th><th></th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <h3 class="sec">經驗分布：各站抽樣用的作業秒數</h3>
+        <div class="tbl-wrap">
+          <table class="tbl" id="emp-dist">
+            <thead><tr>
+              <th>工站</th><th>要等哪些站做完</th><th>秒數來源</th><th class="n">樣本數</th><th class="n">平均</th>
+              <th class="n">最短</th><th class="n">中位數</th><th class="n">最長</th><th class="n">不良／重工</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <h3 class="sec" id="emp-gantt-title">甘特圖：代表性的一次模擬</h3>
+        <div class="gantt-head">
+          <p class="muted small" id="emp-gantt-hint"></p>
+          <div class="zoom" id="emp-gantt-zoom" role="group" aria-label="模擬甘特圖縮放">
+            <button type="button" data-z="1" class="on">適合畫面</button>
+            <button type="button" data-z="2">2 倍</button>
+            <button type="button" data-z="4">4 倍</button>
+          </div>
+        </div>
+        <div id="emp-gantt-legend" class="gantt-legend"></div>
+        <div id="emp-gantt" class="gantt-wrap"></div>
+        <div class="row emp-dl">
+          <button type="button" id="btn-emp-csv" class="btn btn-ghost">下載這一次模擬的資料（CSV）</button>
+          <span class="muted small">CSV 的 generated 欄：1＝模擬生成、0＝資料庫裡的實際紀錄。</span>
+        </div>
+      </div>
+    </section>
 
     <section class="card wide">
       <h2 id="log-title">Python 輸出紀錄</h2>
