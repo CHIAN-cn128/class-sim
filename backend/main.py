@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from classes import CLASSES, PRACTICE_ID
 from database import DatabaseError, SupabaseDB
+from empirical import MAX_NEW, MAX_REPS, EmpiricalError, run_empirical
 from runner import SimulationRunner, make_key, split_key
 import csv
 import io
@@ -282,6 +283,41 @@ def test_export(batch: str = Query(..., min_length=1, max_length=40),
     data = "\ufeff" + buf.getvalue()          # 加 BOM，Excel 開中文才不會亂碼
     return Response(content=data.encode("utf-8"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{class_id}_{batch}_backup.csv"'})
+
+
+# ---------------------------------------------------------------- 經驗分布模擬（只計算、不寫入任何資料庫）
+class EmpiricalRequest(BaseModel):
+    class_id: str = Field(PRACTICE_ID, min_length=1, max_length=20)
+    batch: str = Field(..., min_length=1, max_length=40, description="哪一次 Test，例如 TEST2")
+    group_id: str = Field(..., min_length=1, max_length=20, description="哪一組產線，例如 G02")
+    mode: str = Field("continue", description="continue＝延續目前進度；fresh＝全新一批")
+    new_products: int = Field(10, ge=0, le=MAX_NEW, description="再生產幾件")
+    reps: int = Field(50, ge=1, le=MAX_REPS, description="模擬幾次（蒙地卡羅）")
+    source: str = Field("group", description="group＝用本組資料；test＝用全部組別資料")
+    seed: int | None = Field(None, ge=0, le=2_147_483_647, description="亂數種子（填同一個數字可以重現結果）")
+
+
+_empirical_lock = threading.Lock()
+
+
+@app.post("/api/empirical")
+def empirical(req: EmpiricalRequest):
+    """用經驗分布（從實際紀錄抽樣）生成後續資料並重複模擬；結果只回傳給網頁，不會寫進資料庫"""
+    src = _runner().sources[_class(req.class_id)]
+    if not _empirical_lock.acquire(blocking=False):
+        raise HTTPException(429, detail="另一個經驗分布模擬正在計算，請幾秒後再試")
+    try:
+        rows = [r for r in _db_call(src.fetch_events, batch=req.batch) if batch_of(r.get("product_id")) == req.batch]
+        if not rows:
+            raise HTTPException(404, detail=f"{req.batch} 還沒有資料")
+        try:
+            res = run_empirical(rows, req.batch, req.group_id, mode=req.mode, new_products=req.new_products,
+                                reps=req.reps, source=req.source, seed=req.seed)
+        except EmpiricalError as e:
+            raise HTTPException(400, detail=str(e))
+        return {**res, "class_id": req.class_id}
+    finally:
+        _empirical_lock.release()
 
 
 class DeleteTestRequest(BaseModel):

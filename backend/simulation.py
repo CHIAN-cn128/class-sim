@@ -331,59 +331,9 @@ def _summary(lines: list[dict], all_events: list[dict], station_order: list[str]
     }
 
 
-# ---------------------------------------------------------------- 甘特圖資料
-def _product_no(product_id: str) -> tuple[str, int | None]:
-    """TEST2-P03 → ("P03", 3)：第幾個半成品"""
-    suffix = str(product_id).rsplit("-", 1)[-1]
-    m = re.search(r"(\d+)$", suffix)
-    return suffix, (int(m.group(1)) if m else None)
-
-
-def _gantt(L: list[dict], station_order: list[str]) -> dict:
-    """
-    甘特圖：每一筆作業 = 一個長條（從開工畫到完工）。
-    為了讓資料小一點，每筆作業存成一個陣列：
-      [工站序號, 半成品序號, 開工秒數, 完工秒數, 作業秒數, 狀態]
-    開工／完工秒數是「從這組第一筆開工起算」；狀態 0＝正常、1＝不良、2＝重工
-    """
-    timed = []
-    for e in L:
-        f = e["finish"]
-        st = e["start"] or (f - timedelta(seconds=e["dur"]) if f else None)
-        if st and f:
-            timed.append((e, st, f))
-    if not timed:
-        return {"t0": None, "stations": [], "products": [], "items": []}
-    t0 = min(st for _, st, _ in timed)
-    stations = [s for s in station_order if any(e["station_id"] == s for e, _, _ in timed)]
-    sidx = {s: i for i, s in enumerate(stations)}
-    prods = sorted({e["product_id"] for e, _, _ in timed},
-                   key=lambda p: (_product_no(p)[1] is None, _product_no(p)[1] or 0, p))
-    pidx = {p: i for i, p in enumerate(prods)}
-    qcode = {"good": 0, "defect": 1, "rework": 2}
-    items = sorted(
-        [[sidx[e["station_id"]], pidx[e["product_id"]],
-          round((st - t0).total_seconds(), 1), round((f - t0).total_seconds(), 1),
-          round(e["dur"], 1), qcode[_quality_kind(e["status"])]] for e, st, f in timed],
-        key=lambda it: (it[0], it[2]))
-    return {
-        "t0": t0.isoformat(),
-        "stations": stations,
-        "products": [{"id": p, "label": _product_no(p)[0], "no": _product_no(p)[1]} for p in prods],
-        "items": items,
-    }
-
-
-# ---------------------------------------------------------------- 單一 Test 的計算
-def analyze_test(batch: str, rows: list[dict]) -> dict:
-    """
-    目標二：只用「這一次 Test」的資料，計算每一組（每條產線）的指標：
-      時間類   週期時間、完工時間、流程時間（拆成加工＋等待）
-      產能類   產出率、瓶頸站（利用率最高）、排隊最長站
-      效率類   各站利用率／閒置率、產線平衡效率／平衡延遲、OEE
-      在製品   目前 WIP、平均 WIP、平均等待時間、平均佇列長度、Little's Law 檢查
-      品質類   良率、不良率、重工率（依 status 欄位）
-    """
+# ---------------------------------------------------------------- 原始資料 → 計算用格式
+def normalize_events(rows: list[dict]) -> list[dict]:
+    """把 event 表的資料列整理成計算用的格式（秒數轉數字、時間轉 datetime）；作業秒數有問題的略過"""
     ev = []
     for r in rows:
         try:
@@ -404,6 +354,63 @@ def analyze_test(batch: str, rows: list[dict]) -> dict:
             "start": parse_ts(r.get("start_time")),
             "finish": parse_ts(r.get("finish_time")),
         })
+    return ev
+
+
+# ---------------------------------------------------------------- 甘特圖資料
+def _product_no(product_id: str) -> tuple[str, int | None]:
+    """TEST2-P03 → ("P03", 3)：第幾個半成品"""
+    suffix = str(product_id).rsplit("-", 1)[-1]
+    m = re.search(r"(\d+)$", suffix)
+    return suffix, (int(m.group(1)) if m else None)
+
+
+def _gantt(L: list[dict], station_order: list[str]) -> dict:
+    """
+    甘特圖：每一筆作業 = 一個長條（從開工畫到完工）。
+    為了讓資料小一點，每筆作業存成一個陣列：
+      [工站序號, 半成品序號, 開工秒數, 完工秒數, 作業秒數, 狀態, 是否模擬生成]
+    開工／完工秒數是「從這組第一筆開工起算」；狀態 0＝正常、1＝不良、2＝重工；是否模擬生成 0＝實際、1＝模擬
+    """
+    timed = []
+    for e in L:
+        f = e["finish"]
+        st = e["start"] or (f - timedelta(seconds=e["dur"]) if f else None)
+        if st and f:
+            timed.append((e, st, f))
+    if not timed:
+        return {"t0": None, "stations": [], "products": [], "items": []}
+    t0 = min(st for _, st, _ in timed)
+    stations = [s for s in station_order if any(e["station_id"] == s for e, _, _ in timed)]
+    sidx = {s: i for i, s in enumerate(stations)}
+    prods = sorted({e["product_id"] for e, _, _ in timed},
+                   key=lambda p: (_product_no(p)[1] is None, _product_no(p)[1] or 0, p))
+    pidx = {p: i for i, p in enumerate(prods)}
+    qcode = {"good": 0, "defect": 1, "rework": 2}
+    items = sorted(
+        [[sidx[e["station_id"]], pidx[e["product_id"]],
+          round((st - t0).total_seconds(), 1), round((f - t0).total_seconds(), 1),
+          round(e["dur"], 1), qcode[_quality_kind(e["status"])], 1 if e.get("gen") else 0] for e, st, f in timed],
+        key=lambda it: (it[0], it[2]))
+    return {
+        "t0": t0.isoformat(),
+        "stations": stations,
+        "products": [{"id": p, "label": _product_no(p)[0], "no": _product_no(p)[1]} for p in prods],
+        "items": items,
+    }
+
+
+# ---------------------------------------------------------------- 單一 Test 的計算
+def analyze_test(batch: str, rows: list[dict]) -> dict:
+    """
+    目標二：只用「這一次 Test」的資料，計算每一組（每條產線）的指標：
+      時間類   週期時間、完工時間、流程時間（拆成加工＋等待）
+      產能類   產出率、瓶頸站（利用率最高）、排隊最長站
+      效率類   各站利用率／閒置率、產線平衡效率／平衡延遲、OEE
+      在製品   目前 WIP、平均 WIP、平均等待時間、平均佇列長度、Little's Law 檢查
+      品質類   良率、不良率、重工率（依 status 欄位）
+    """
+    ev = normalize_events(rows)
 
     station_order = sorted({e["station_id"] for e in ev}, key=_station_key)
     final = station_order[-1] if station_order else None   # 這次 Test 編號最大的工站 = 終點站
